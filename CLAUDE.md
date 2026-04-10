@@ -4,64 +4,47 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A Model Context Protocol (MCP) server providing DuckDuckGo web search and webpage content fetching. Built with Python using the FastMCP framework. Published to PyPI as `duckduckgo-mcp-server`.
+`roxas-websearch-mcp` is a Model Context Protocol (MCP) server that provides DuckDuckGo web search capabilities. Built with Go for fast, single-binary deployment.
 
 ## Commands
 
 ```bash
-# Install dependencies
-uv sync
+# Build the server
+go build -o roxas-websearch-mcp
 
 # Run the server
-uv run duckduckgo-mcp-server
+./roxas-websearch-mcp
 
-# Run with MCP Inspector (for interactive testing)
-mcp dev src/duckduckgo_mcp_server/server.py
+# Run tests
+go test ./...
 
-# Run all tests (unit + e2e)
-uv run python -m pytest src/duckduckgo_mcp_server/ -v
-
-# Run only unit tests
-uv run python -m pytest src/duckduckgo_mcp_server/test_server.py -v
-
-# Run only e2e MCP protocol tests
-uv run python -m pytest src/duckduckgo_mcp_server/test_e2e.py -v
-
-# Run a single test
-uv run python -m pytest src/duckduckgo_mcp_server/test_server.py::TestRateLimiter::test_acquire_removes_expired_entries
-
-# Build package
-uv build
+# Run tests with coverage
+go test -cover ./...
 ```
 
 ## Architecture
 
-Single-module server in `src/duckduckgo_mcp_server/server.py` with three main classes:
+### Main Package
+- `main.go` - Entry point, sets up MCP handler and stdio transport
+- `searcher.go` - DuckDuckGo HTML scraping and result parsing
+- `rate_limiter.go` - Sliding-window rate limiter (30 req/min)
 
-- **`DuckDuckGoSearcher`** — Scrapes DuckDuckGo's HTML endpoint (`html.duckduckgo.com/html`) via POST requests. Parses results with BeautifulSoup. Handles SafeSearch (`kp` param) and region (`kl` param) configuration.
-- **`WebContentFetcher`** — Fetches arbitrary URLs, strips non-content elements (script, style, nav, header, footer), and returns cleaned text truncated to 8000 chars.
-- **`RateLimiter`** — Sliding-window rate limiter (30 req/min for search, 20 req/min for content fetching).
-
-Two MCP tools are exposed: `search` and `fetch_content`.
+### MCP Package (`mcp/`)
+- `handler.go` - MCP request handler (initialize, tools/list, tools/call, ping)
+- `transport.go` - Stdio transport for JSON-RPC 2.0
+- `types.go` - JSON-RPC 2.0 and MCP protocol types
 
 ## Configuration
 
-Environment variables read at startup (not per-request):
+Environment variables read at startup:
 - `DDG_SAFE_SEARCH`: `STRICT` | `MODERATE` (default) | `OFF`
 - `DDG_REGION`: Region code like `us-en`, `cn-zh`, `jp-ja`, `wt-wt`
 
 ## Testing
 
-- **Unit tests** (`test_server.py`): 21 tests using `unittest` style with `unittest.mock.patch` to mock httpx. Covers rate limiter, search parsing, content fetching errors, and configuration.
-- **E2E tests** (`test_e2e.py`): 4 tests using `pytest-asyncio` with MCP SDK's `create_connected_server_and_client_session` from `mcp.shared.memory` for in-memory MCP client/server testing.
-- **CI**: GitHub Actions (`.github/workflows/test.yml`) runs tests on Python 3.10–3.14 using `astral-sh/setup-uv`.
+- Unit tests for rate limiter and searcher logic
+- MCP protocol integration via handler tests
 
 ## Key Dependencies
 
-- `mcp[cli]>=1.26.0` (FastMCP framework)
-- `httpx>=0.28.1` + `httpcore>=1.0.8` (async HTTP client; httpcore 1.0.8+ required for Python 3.14)
-- `beautifulsoup4` (HTML parsing)
-- Dev: `pytest`, `pytest-asyncio`, `anyio`
-- Build system: `hatchling`
-- Package manager: `uv`
-- Python: `>=3.10`, tested through `3.14`
+- `github.com/PuerkitoBio/goquery` - HTML parsing

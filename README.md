@@ -1,215 +1,128 @@
-# DuckDuckGo Search MCP Server
+# roxas-websearch-mcp
 
-[![PyPI version](https://img.shields.io/pypi/v/duckduckgo-mcp-server)](https://pypi.org/project/duckduckgo-mcp-server/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/duckduckgo-mcp-server)](https://pypi.org/project/duckduckgo-mcp-server/)
-[![Python versions](https://img.shields.io/pypi/pyversions/duckduckgo-mcp-server)](https://pypi.org/project/duckduckgo-mcp-server/)
-
-A Model Context Protocol (MCP) server that provides web search capabilities through DuckDuckGo, with additional features for content fetching and parsing.
-
-## Quick Start
-
-```bash
-uvx duckduckgo-mcp-server
-```
+A Model Context Protocol (MCP) server that provides DuckDuckGo web search capabilities for AI assistants. Built with Go for fast, single-binary deployment.
 
 ## Features
 
-- **Web Search**: Search DuckDuckGo with advanced rate limiting and result formatting
-- **Content Fetching**: Retrieve and parse webpage content with intelligent text extraction
-- **Rate Limiting**: Built-in protection against rate limits for both search and content fetching
-- **Error Handling**: Comprehensive error handling and logging
-- **LLM-Friendly Output**: Results formatted specifically for large language model consumption
+- **Web Search**: Search DuckDuckGo with rate limiting and result formatting
+- **SafeSearch Filtering**: Configure content filtering level (STRICT, MODERATE, OFF)
+- **Region Support**: Set default region for search results
+- **Rate Limiting**: 30 requests per minute to avoid hitting limits
+- **LLM-Optimized Output**: Results formatted for AI consumption
+
+## Requirements
+
+- Go 1.21 or later
 
 ## Installation
 
-Install from PyPI using `uv`:
+### Build from Source
 
 ```bash
-uv pip install duckduckgo-mcp-server
+git clone https://github.com/spadetsky/roxas-websearch-mcp.git
+cd roxas-websearch-mcp
+go build -o roxas-websearch-mcp
 ```
 
 ## Usage
+
+### Running the Server
+
+```bash
+./roxas-websearch-mcp
+```
+
+The server communicates over stdio (standard input/output) and is designed to be used with MCP-compatible AI assistants.
+
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `DDG_SAFE_SEARCH` | SafeSearch filtering level | `MODERATE` |
+| `DDG_REGION` | Default region/language code | (none) |
+
+#### SafeSearch Options
+
+- `STRICT` - Maximum content filtering
+- `MODERATE` - Balanced filtering (default)
+- `OFF` - No content filtering
+
+#### Region Codes
+
+Examples: `us-en` (United States), `cn-zh` (China), `jp-ja` (Japan), `wt-wt` (No specific region)
 
 ### Running with Claude Desktop
 
 1. Download [Claude Desktop](https://claude.ai/download)
 2. Create or edit your Claude Desktop configuration:
-   - On macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-   - On Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+   - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+   - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
 Add the following configuration:
 
-**Basic Configuration (No SafeSearch, No Default Region):**
 ```json
 {
     "mcpServers": {
-        "ddg-search": {
-            "command": "uvx",
-            "args": ["duckduckgo-mcp-server"]
+        "roxas-websearch": {
+            "command": "/path/to/roxas-websearch-mcp"
         }
     }
 }
 ```
 
 **With SafeSearch and Region Configuration:**
+
 ```json
 {
     "mcpServers": {
-        "ddg-search": {
-            "command": "uvx",
-            "args": ["duckduckgo-mcp-server"],
+        "roxas-websearch": {
+            "command": "/path/to/roxas-websearch-mcp",
             "env": {
                 "DDG_SAFE_SEARCH": "STRICT",
-                "DDG_REGION": "cn-zh"
+                "DDG_REGION": "us-en"
             }
         }
     }
 }
 ```
 
-**Configuration Options:**
-- `DDG_SAFE_SEARCH`: SafeSearch filtering level (optional)
-  - `STRICT`: Maximum content filtering (kp=1)
-  - `MODERATE`: Balanced filtering (kp=-1, default if not specified)
-  - `OFF`: No content filtering (kp=-2)
-- `DDG_REGION`: Default region/language code (optional, examples below)
-  - `us-en`: United States (English)
-  - `cn-zh`: China (Chinese)
-  - `jp-ja`: Japan (Japanese)
-  - `wt-wt`: No specific region
-  - Leave empty for DuckDuckGo's default behavior
-
-3. Restart Claude Desktop
-
 ### Running with Claude Code
 
-1. Download [Claude Code](https://github.com/anthropics/claude-code)
-2. Ensure [`uvenv`](https://github.com/robinvandernoord/uvenv) is installed and the `uvx` command is available
-3. Add the MCP server: `claude mcp add ddg-search uvx duckduckgo-mcp-server`
-
-### Running with SSE or Streamable HTTP
-
-The server supports alternative transports for use with other MCP clients:
-
 ```bash
-# SSE transport
-uvx duckduckgo-mcp-server --transport sse
-
-# Streamable HTTP transport
-uvx duckduckgo-mcp-server --transport streamable-http
-```
-
-The default transport is `stdio`, which is used by Claude Desktop and Claude Code.
-
-### Development
-
-For local development:
-
-```bash
-# Install dependencies
-uv sync
-
-# Run with the MCP Inspector
-mcp dev src/duckduckgo_mcp_server/server.py
-
-# Install locally for testing with Claude Desktop
-mcp install src/duckduckgo_mcp_server/server.py
-
-# Run all tests
-uv run python -m pytest src/duckduckgo_mcp_server/ -v
-
-# Run only unit tests
-uv run python -m pytest src/duckduckgo_mcp_server/test_server.py -v
-
-# Run only e2e tests
-uv run python -m pytest src/duckduckgo_mcp_server/test_e2e.py -v
+claude mcp add roxas-websearch /path/to/roxas-websearch-mcp
 ```
 
 ## Available Tools
 
-### 1. Search Tool
+### search
 
-```python
-async def search(query: str, max_results: int = 10, region: str = "") -> str
+```json
+{
+    "query": "search query string",
+    "max_results": 10,
+    "region": "us-en"
+}
 ```
 
 Performs a web search on DuckDuckGo and returns formatted results.
 
 **Parameters:**
-- `query`: Search query string
-- `max_results`: Maximum number of results to return (default: 10)
-- `region`: (Optional) Region/language code to override the default. Leave empty to use the configured default region.
-
-**Region Code Examples:**
-- `us-en`: United States (English)
-- `cn-zh`: China (Chinese)
-- `jp-ja`: Japan (Japanese)
-- `de-de`: Germany (German)
-- `fr-fr`: France (French)
-- `wt-wt`: No specific region
+- `query` (required): The search query string
+- `max_results` (optional): Number of results to return (1-20, default: 10)
+- `region` (optional): Region/language code to override the default
 
 **Returns:**
 Formatted string containing search results with titles, URLs, and snippets.
 
-**Example Usage:**
-- Search with default settings: `search("python tutorial")`
-- Search with specific region: `search("latest news", region="jp-ja")` for Japanese news
+## Architecture
 
-### 2. Content Fetching Tool
+The server is built with Go and implements the MCP protocol over stdio transport:
 
-```python
-async def fetch_content(url: str) -> str
-```
-
-Fetches and parses content from a webpage.
-
-**Parameters:**
-- `url`: The webpage URL to fetch content from
-
-**Returns:**
-Cleaned and formatted text content from the webpage.
-
-## Features in Detail
-
-### Rate Limiting
-
-- Search: Limited to 30 requests per minute
-- Content Fetching: Limited to 20 requests per minute
-- Automatic queue management and wait times
-
-### Result Processing
-
-- Removes ads and irrelevant content
-- Cleans up DuckDuckGo redirect URLs
-- Formats results for optimal LLM consumption
-- Truncates long content appropriately
-
-### Content Safety
-
-- **SafeSearch Filtering**: Configured at server startup via `DDG_SAFE_SEARCH` environment variable
-  - Controlled by administrators, not modifiable by AI assistants
-  - Filters inappropriate content based on the selected level
-  - Uses DuckDuckGo's official `kp` parameter
-
-- **Region Localization**:
-  - Default region set via `DDG_REGION` environment variable
-  - Can be overridden per search request by AI assistants
-  - Improves result relevance for specific geographic regions
-
-### Error Handling
-
-- Comprehensive error catching and reporting
-- Detailed logging through MCP context
-- Graceful degradation on rate limits or timeouts
-
-## Contributing
-
-Issues and pull requests are welcome! Some areas for potential improvement:
-
-- Enhanced content parsing options
-- Caching layer for frequently accessed content
-- Additional rate limiting strategies
+- `main.go` - Entry point, handles transport and initialization
+- `searcher.go` - DuckDuckGo search implementation using HTML scraping
+- `rate_limiter.go` - Sliding-window rate limiter (30 req/min)
+- `mcp/` - MCP protocol implementation (handler, transport, types)
 
 ## License
 
-This project is licensed under the MIT License.
+No licence. This code is provided as-is without any license terms.
