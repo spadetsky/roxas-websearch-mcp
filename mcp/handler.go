@@ -36,6 +36,9 @@ func (h *Handler) Handle(req *JSONRPCRequest) *JSONRPCResponse {
 	switch req.Method {
 	case "initialize":
 		return h.handleInitialize(id)
+	case "initialized":
+		// Notification only — no response needed
+		return nil
 	case "tools/list":
 		return h.handleToolsList(id)
 	case "tools/call":
@@ -43,6 +46,10 @@ func (h *Handler) Handle(req *JSONRPCRequest) *JSONRPCResponse {
 	case "ping":
 		return h.handlePing(id)
 	default:
+		// Notifications (no id) should not get error responses
+		if id == nil {
+			return nil
+		}
 		return newErrorResponse(id, CodeMethodNotFound, "Method not found")
 	}
 }
@@ -50,7 +57,7 @@ func (h *Handler) Handle(req *JSONRPCRequest) *JSONRPCResponse {
 func (h *Handler) handleInitialize(id interface{}) *JSONRPCResponse {
 	result := InitializeResult{
 		ProtocolVersion: "2024-11-05",
-		Capabilities:    json.RawMessage(`{}`),
+		Capabilities:    json.RawMessage(`{"tools":{}}`),
 		ServerInfo: ServerInfo{
 			Name:    "roxas-websearch-mcp",
 			Version: "0.1.0",
