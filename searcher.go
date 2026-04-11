@@ -128,6 +128,9 @@ func (s *Searcher) Search(query string, maxResults int, region string) ([]Search
 			}
 		}
 
+		// Sanitize URL to remove tracking parameters
+		href = SanitizeURL(href)
+
 		title := strings.TrimSpace(linkElem.Text())
 
 		// Find snippet

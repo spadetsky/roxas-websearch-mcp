@@ -34,8 +34,11 @@ func NewFetcher() *Fetcher {
 
 // Fetch fetches a URL, extracts main content, and returns clean Markdown
 func (f *Fetcher) Fetch(url string, maxTokens int) (FetchResult, error) {
+	// Sanitize URL to remove tracking parameters before fetching
+	cleanURL := SanitizeURL(url)
+
 	// Fetch HTML with browser impersonation
-	resp, err := f.client.R().Get(url)
+	resp, err := f.client.R().Get(cleanURL)
 	if err != nil {
 		return FetchResult{}, fmt.Errorf("fetch failed: %w", err)
 	}
@@ -59,7 +62,7 @@ func (f *Fetcher) Fetch(url string, maxTokens int) (FetchResult, error) {
 	// Convert HTML to Markdown with domain for absolute URL conversion
 	markdownContent, err := htmltomarkdown.ConvertString(
 		readability.ToHTML(article.Root),
-		converter.WithDomain(url),
+		converter.WithDomain(cleanURL),
 	)
 	if err != nil {
 		return FetchResult{}, fmt.Errorf("markdown conversion failed: %w", err)
@@ -76,7 +79,7 @@ func (f *Fetcher) Fetch(url string, maxTokens int) (FetchResult, error) {
 	}
 
 	return FetchResult{
-		URL:     url,
+		URL:     cleanURL,
 		Title:   cleanTitle(article.Title),
 		Content: markdownContent,
 	}, nil
