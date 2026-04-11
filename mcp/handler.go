@@ -8,6 +8,8 @@ import (
 type Handler struct {
 	searchFunc func(query string, maxResults int, region string) (any, error)
 	formatFunc func(results any) string
+	fetchFunc  func(url string, maxTokens int) (string, error)
+	fetchFmtFunc func(result string) string
 }
 
 // SearchResult represents a single search result (used by searcher)
@@ -18,14 +20,18 @@ type SearchResult struct {
 	Position int
 }
 
-// NewHandler creates a new MCP handler with search callbacks
+// NewHandler creates a new MCP handler with search and fetch callbacks
 func NewHandler(
 	searchFunc func(query string, maxResults int, region string) (any, error),
 	formatFunc func(results any) string,
+	fetchFunc func(url string, maxTokens int) (string, error),
+	fetchFmtFunc func(result string) string,
 ) *Handler {
 	return &Handler{
-		searchFunc: searchFunc,
-		formatFunc: formatFunc,
+		searchFunc:   searchFunc,
+		formatFunc:   formatFunc,
+		fetchFunc:    fetchFunc,
+		fetchFmtFunc: fetchFmtFunc,
 	}
 }
 
@@ -60,7 +66,7 @@ func (h *Handler) handleInitialize(id interface{}) *JSONRPCResponse {
 		Capabilities:    json.RawMessage(`{"tools":{}}`),
 		ServerInfo: ServerInfo{
 			Name:    "roxas-websearch-mcp",
-			Version: "0.1.0",
+			Version: "0.2.0",
 		},
 	}
 
@@ -97,11 +103,32 @@ func (h *Handler) handleToolsList(id interface{}) *JSONRPCResponse {
 		"required": ["query"]
 	}`)
 
+	fetchSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"url": {
+				"type": "string",
+				"description": "The URL to fetch (http:// or https://)"
+			},
+			"max_tokens": {
+				"type": "integer",
+				"description": "Maximum number of tokens to return (default: 16384). Content will be truncated to this limit.",
+				"default": 16384
+			}
+		},
+		"required": ["url"]
+	}`)
+
 	tools := []Tool{
 		{
 			Name:        "search",
 			Description: "Search the web using DuckDuckGo. Returns a list of results with titles, URLs, and snippets.",
 			InputSchema: searchSchema,
+		},
+		{
+			Name:        "fetch",
+			Description: "Fetches a URL and extracts clean, LLM-friendly content using Mozilla Readability algorithm. Uses browser impersonation to bypass bot protection. Returns Markdown-formatted content stripped of navigation, ads, and scripts.",
+			InputSchema: fetchSchema,
 		},
 	}
 
@@ -127,6 +154,8 @@ func (h *Handler) handleToolsCall(paramsJSON json.RawMessage, id interface{}) *J
 	switch params.Name {
 	case "search":
 		return h.handleSearch(params.Arguments, id)
+	case "fetch":
+		return h.handleFetch(params.Arguments, id)
 	default:
 		return newErrorResponse(id, CodeMethodNotFound, "Unknown tool: "+params.Name)
 	}
@@ -184,6 +213,49 @@ func (h *Handler) handlePing(id interface{}) *JSONRPCResponse {
 	return &JSONRPCResponse{
 		JSONRPC: "2.0",
 		Result:  json.RawMessage(`{}`),
+		ID:      id,
+	}
+}
+
+func (h *Handler) handleFetch(argsJSON json.RawMessage, id interface{}) *JSONRPCResponse {
+	var args struct {
+		URL       string `json:"url"`
+		MaxTokens int    `json:"max_tokens"`
+	}
+
+	args.MaxTokens = 16384 // default
+
+	if argsJSON != nil {
+		if err := json.Unmarshal(argsJSON, &args); err != nil {
+			return newErrorResponse(id, CodeInvalidParams, "Invalid fetch arguments")
+		}
+	}
+
+	if args.URL == "" {
+		return newToolError(id, "URL is required")
+	}
+
+	result, err := h.fetchFunc(args.URL, args.MaxTokens)
+	if err != nil {
+		return newToolError(id, "Fetch failed: "+err.Error())
+	}
+
+	output := h.fetchFmtFunc(result)
+
+	toolResult := ToolCallResult{
+		Content: []TextContent{
+			{Type: "text", Text: output},
+		},
+	}
+
+	resultJSON, err := json.Marshal(toolResult)
+	if err != nil {
+		return newErrorResponse(id, CodeInternalError, "Failed to marshal result")
+	}
+
+	return &JSONRPCResponse{
+		JSONRPC: "2.0",
+		Result:  resultJSON,
 		ID:      id,
 	}
 }

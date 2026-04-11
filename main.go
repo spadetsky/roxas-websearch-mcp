@@ -30,6 +30,7 @@ func main() {
 	fmt.Fprintf(os.Stderr, "  Default Region: %s\n", region)
 
 	searcher := NewSearcher(safeSearch, region)
+	fetcher := NewFetcher()
 
 	// Create wrapper functions to match the expected signatures
 	searchFunc := func(query string, maxResults int, region string) (any, error) {
@@ -38,9 +39,16 @@ func main() {
 	formatFunc := func(results any) string {
 		return searcher.FormatResultsForLLM(results.([]SearchResult))
 	}
+	fetchFunc := func(url string, maxTokens int) (string, error) {
+		result, err := fetcher.Fetch(url, maxTokens)
+		if err != nil {
+			return "", err
+		}
+		return fetcher.FormatFetchResult(result), nil
+	}
 
-	// Create handler with searcher callbacks
-	handler := mcp.NewHandler(searchFunc, formatFunc)
+	// Create handler with searcher and fetcher callbacks
+	handler := mcp.NewHandler(searchFunc, formatFunc, fetchFunc, func(s string) string { return s })
 
 	transport := mcp.NewTransport()
 
