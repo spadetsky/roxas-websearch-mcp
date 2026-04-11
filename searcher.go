@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -154,18 +155,58 @@ func (s *Searcher) Search(query string, maxResults int, region string) ([]Search
 // FormatResultsForLLM formats search results in a human-readable way for LLMs
 func (s *Searcher) FormatResultsForLLM(results []SearchResult) string {
 	if len(results) == 0 {
-		return "No results were found for your search query. This could be due to DuckDuckGo's bot detection or the query returned no matches. Please try rephrasing your search or try again in a few minutes."
+		return "No results found. This could be due to DuckDuckGo bot detection or no matches. Try rephrasing your search."
 	}
 
 	var builder strings.Builder
-	builder.WriteString(fmt.Sprintf("Found %d search results:\n\n", len(results)))
 
-	for _, result := range results {
-		builder.WriteString(fmt.Sprintf("%d. %s\n", result.Position, result.Title))
-		builder.WriteString(fmt.Sprintf("   URL: %s\n", result.Link))
-		builder.WriteString(fmt.Sprintf("   Summary: %s\n", result.Snippet))
-		builder.WriteString("\n")
+	for i, result := range results {
+		// Compact format: [n] Title | URL | snippet
+		builder.WriteString(fmt.Sprintf("%d. %s | %s | %s\n",
+			i+1,
+			result.Title,
+			result.Link,
+			cleanSnippet(result.Snippet),
+		))
 	}
 
 	return strings.TrimSpace(builder.String())
+}
+
+// cleanSnippet removes HTML artifacts from snippets
+func cleanSnippet(s string) string {
+	// Remove HTML entities
+	s = strings.Replace(s, "&amp;", "&", -1)
+	s = strings.Replace(s, "&lt;", "<", -1)
+	s = strings.Replace(s, "&gt;", ">", -1)
+	s = strings.Replace(s, "&quot;", "\"", -1)
+	s = strings.Replace(s, "&#39;", "'", -1)
+	s = strings.Replace(s, "\u003e", ">", -1)
+	s = strings.Replace(s, "\u003c", "<", -1)
+
+	// Remove HTML tags
+	htmlTag := regexp.MustCompile(`<[^>]+>`)
+	s = htmlTag.ReplaceAllString(s, "")
+
+	// Collapse multiple spaces
+	multiSpace := regexp.MustCompile(` {2,}`)
+	s = multiSpace.ReplaceAllString(s, " ")
+
+	// Trim whitespace
+	s = strings.TrimSpace(s)
+
+	// Truncate very long snippets (max ~200 chars to save tokens)
+	if len(s) > 200 {
+		// Try to cut at a sentence or word boundary
+		truncated := s[:200]
+		if lastPeriod := strings.LastIndex(truncated, "."); lastPeriod > 150 {
+			s = truncated[:lastPeriod+1]
+		} else if lastSpace := strings.LastIndex(truncated, " "); lastSpace > 150 {
+			s = truncated[:lastSpace] + "..."
+		} else {
+			s = truncated + "..."
+		}
+	}
+
+	return s
 }
